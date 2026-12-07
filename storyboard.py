@@ -378,9 +378,15 @@ def show_slides(story: Story, builders: list[Callable[[], Slide]]) -> None:
 def render(lib: Any, data: pd.DataFrame, names: dict, stages: dict) -> None:
     """The whole tab. `names` and `stages` are keyed by AppID for every game in `data`."""
     by_id = {s.id: s for s in STORIES}
-    picked = st.segmented_control("Story", list(by_id), default=STORIES[0].id, required=True,
-                                  key="story", format_func=lambda i: by_id[i].label,
-                                  label_visibility="collapsed", width="stretch")
+    state = st.session_state
+    # The widget is unmounted on Interactive; keep its selection for the next visit.
+    state["story"] = state.get("story", state.get("selected_story", STORIES[0].id))
+    with st.sidebar:
+        st.html('<h2 class="op-side-heading">Explore Stories</h2>')
+        picked = st.radio("Explore Stories", list(by_id), key="story",
+                          format_func=lambda i: by_id[i].label.split(" · ", 1)[-1],
+                          label_visibility="collapsed")
+    state["selected_story"] = picked
     story = by_id[picked]
     st.markdown(f'<div class="op-name">{escape(story.title)}</div>', unsafe_allow_html=True)
     st.markdown(story.intro)

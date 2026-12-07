@@ -117,7 +117,10 @@ def test_dashboard_is_still_the_first_tab():
 def test_story_tab_shows_a_story_and_hides_the_dashboard():
     at = story_tab()
     assert_healthy(at)
-    assert at.button_group(key="story").value == STORIES[0].id
+    navigation = at.sidebar.radio(key="story")
+    assert navigation.value == STORIES[0].id
+    assert navigation.options == [story.label.split(" · ", 1)[-1] for story in STORIES]
+    assert not at.main.radio and not at.main.button_group
     assert len(at.multiselect) == 0                          # no dashboard picker on this tab
     assert "What you're looking at:" in " ".join(m.value for m in at.markdown)
     assert at.session_state["page_singleplayer"] == 0
@@ -126,7 +129,7 @@ def test_story_tab_shows_a_story_and_hides_the_dashboard():
 def test_every_story_and_page_renders():
     at = story_tab()
     for story in STORIES:
-        at.button_group(key="story").set_value(story.id).run()
+        at.sidebar.radio(key="story").set_value(story.id).run()
         assert_healthy(at)
         for _ in range(10):                      # more pages than any story has
             nxt = [b for b in at.button if b.key == f"next_{story.id}"]
@@ -146,11 +149,34 @@ def test_pager_buttons_stay_within_the_pages():
     assert at.session_state["page_singleplayer"] == 0
 
 
+def test_story_and_slide_survive_dashboard_and_other_story_visits():
+    at = story_tab()
+    at.sidebar.radio(key="story").set_value("multiplayer").run()
+    at.button(key="next_multiplayer").click().run()
+    assert at.session_state["page_multiplayer"] == 1
+
+    at.sidebar.radio(key="story").set_value("singleplayer").run()
+    assert at.session_state["page_singleplayer"] == 0
+    at.sidebar.radio(key="story").set_value("multiplayer").run()
+    assert at.session_state["page_multiplayer"] == 1
+
+    at.session_state["view"] = "Interactive"
+    at.query_params["view"] = "Interactive"
+    at.run()
+    assert at.sidebar.multiselect(key="games")
+    at.session_state["view"] = "Data Story"
+    at.query_params["view"] = "Data Story"
+    at.run()
+    assert_healthy(at)
+    assert at.sidebar.radio(key="story").value == "multiplayer"
+    assert at.session_state["page_multiplayer"] == 1
+
+
 def test_stories_say_which_games_are_still_missing():
     at = story_tab()
     in_data = set(pd.read_parquet(ROOT / "processed" / "launch_daily.parquet", columns=["appid"])["appid"])
     for story in (s for s in STORIES if s.kind == RANKING):
-        at.button_group(key="story").set_value(story.id).run()
+        at.sidebar.radio(key="story").set_value(story.id).run()
         missing = [n for a, n in story.games.items() if a not in in_data]
         warnings = " ".join(w.value for w in at.warning)
         assert all(n in warnings for n in missing)
@@ -162,7 +188,7 @@ def test_placeholder_story_has_no_pages():
     if not placeholders:
         pytest.skip("no placeholder stories right now")
     at = story_tab()
-    at.button_group(key="story").set_value(placeholders[0].id).run()
+    at.sidebar.radio(key="story").set_value(placeholders[0].id).run()
     assert_healthy(at)
     assert at.info
     assert not [b for b in at.button if b.key.startswith("next_")]

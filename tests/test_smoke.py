@@ -78,10 +78,11 @@ def test_default_view_one_game_180_days():
     assert at.multiselect(key="games").value == [ALL_GAMES[0]]
     assert at.slider(key="days").value == 180
     assert not at.button_group(key="axis").proto.disabled
-    assert at.button_group(key="axis").options == ["Since release", "Calendar"]
+    assert at.button_group(key="axis").options == ["Since Release", "Calendar Date"]
     cards = " ".join(m.value for m in at.markdown)
     for stage in ("Launch", "Falloff", "Settled"):   # single-game stage cards
         assert stage in cards
+    assert '<span class="op-sale">−81%</span>' in cards
 
 
 def test_comparing_all_games_both_layouts():
@@ -188,7 +189,7 @@ def test_calendar_axis_resets_when_adding_games_and_stays_reset_when_removing_th
     ("One chart", "Calendar date", 1),
     ("Side by side", "Days since release", 2),
 ])
-def test_curve_emphasis_changes_only_line_styling(layout, axis, game_count):
+def test_curve_emphasis_changes_styling_without_changing_data(layout, axis, game_count):
     at = open_app()
     at.multiselect(key="games").set_value(ALL_GAMES[:game_count])
     at.button_group(key="axis").set_value(axis)
@@ -217,9 +218,23 @@ def test_curve_emphasis_changes_only_line_styling(layout, axis, game_count):
         thick_before = index % 2 == 1
         assert (before["line"]["width"] > 1) == thick_before
         assert (after["line"]["width"] > 1) == (not thick_before)
-        for key in ("name", "x", "y"):                          # same lines, same data
+        for key in ("name", "x", "y", "text", "hovertemplate"):  # same lines, data and hover
             assert before[key] == after[key]
-    assert average[0]["layout"] == daily[0]["layout"]           # only the lines change
+        if game_count == 1:
+            assert (before["line"]["width"], before["opacity"]) == ((3.2, 1) if thick_before else (1, .25))
+            assert (after["line"]["width"], after["opacity"]) == ((1, .25) if thick_before else (3.2, 1))
+    for lines, leading_index in ((average_lines, 1), (daily_lines, 0)):
+        filled = [trace for trace in lines if trace.get("fill") == "tozeroy"]
+        if game_count == 1:
+            assert filled == [lines[leading_index]]
+            assert filled[0]["fillgradient"] == {
+                "type": "vertical",
+                "colorscale": [[0, "rgba(26,159,255,0)"], [.5, "rgba(26,159,255,0.04)"],
+                               [1, "rgba(26,159,255,0.15)"]],
+            }
+        else:
+            assert not filled
+    assert average[0]["layout"] == daily[0]["layout"]
 
 
 def comparison_table(at: AppTest) -> str:
@@ -229,9 +244,20 @@ def comparison_table(at: AppTest) -> str:
 def test_no_comparison_until_you_drag():
     at = open_app()                                             # one game
     assert not any(COMPARISON_TABLE in node.proto.body for node in at.get("html"))
-    texts = [ann["text"] for ann in chart_specs(at)[0]["layout"].get("annotations", [])]
-    assert any("FALLOFF" in text for text in texts)             # stage text on the chart
-    assert chart_specs(at)[0]["layout"]["dragmode"] == "select"  # but dragging is ready
+    layout = chart_specs(at)[0]["layout"]
+    annotations = layout["annotations"]
+    assert len(annotations) == 2
+    assert "FALLOFF" in annotations[0]["text"] and "SETTLED" in annotations[1]["text"]
+    for ann, (x, anchor) in zip(annotations, [(0, "left"), (1, "right")]):
+        assert (ann["xref"], ann["x"], ann["xanchor"]) == ("x domain", x, anchor)
+        assert (ann["y"], ann["yanchor"], ann["font"]["size"]) == (1, "bottom", 12)
+    bands = [shape for shape in layout["shapes"] if shape["type"] == "rect"]
+    assert bands and all(shape["layer"] == "below" and shape["line"]["width"] == 0
+                         and shape["opacity"] == .48 for shape in bands)
+    references = [shape for shape in layout["shapes"] if shape["type"] == "line"]
+    assert references and all(shape["line"]["width"] == 1 and shape["opacity"] == .36
+                              for shape in references)
+    assert layout["dragmode"] == "select"                      # dragging is ready
 
 
 def test_dragging_picks_days_a_and_b_and_zooms():
@@ -354,8 +380,7 @@ def test_comparison_zoom_tracks_new_drags_and_stays_reset_after_reruns():
     at.button_group(key="curve").set_value("Daily peak").run()
     zoomed = chart_specs(at)[0]["layout"]
     assert zoomed["xaxis"]["range"] == [48, 51]
-    table_before = next(node.proto.body for node in at.get("html") if COMPARISON_TABLE in node.proto.body)
-    assert "Double-click to reset" in table_before
+    assert any("Double-click to reset" in node.proto.body for node in at.get("html"))
 
     comparison_event(at, "reset", True)                         # double-click: comparison gone
     assert_healthy(at)
@@ -371,14 +396,14 @@ def test_comparison_zoom_tracks_new_drags_and_stays_reset_after_reruns():
     assert reset["shapes"] == full["layout"]["shapes"]
 
 
-def test_comparison_summary_is_above_chart_and_shows_all_games():
+def test_comparison_summary_is_below_chart_and_shows_all_games():
     at = open_app()
     drag_comparison(at, 85, 105)
     assert_healthy(at)
     nodes = list(at.main)
     result_index = next(i for i, node in enumerate(nodes)
                         if node.type == "html" and COMPARISON_TABLE in node.proto.body)
-    assert result_index < next(i for i, node in enumerate(nodes) if node.type == "bidi_component")
+    assert result_index > next(i for i, node in enumerate(nodes) if node.type == "bidi_component")
     summary = nodes[result_index].proto.body
     assert summary.count('<th scope="row">') == 1
     assert '>Player Activity Comparison</h2>' in summary
@@ -415,7 +440,7 @@ def test_dashboard_settings_survive_a_story_tab_visit(games):
     at.session_state["view"] = "Data Story"
     at.run()
     assert_healthy(at)
-    assert at.button_group(key="story")
+    assert at.sidebar.radio(key="story")
     assert not at.multiselect
     at.run()  # Staying in Data Story for another rerun also keeps the dashboard state.
 
@@ -459,12 +484,26 @@ def test_no_games_selected():
     assert at.button_group(key="axis").value == "Days since release"
 
 
-def test_filters_start_open_and_list_every_game():
+def test_explorer_controls_are_in_the_sidebar_and_filters_start_closed():
     at = open_app()
     assert_healthy(at)
-    assert at.selectbox(key="f_genre").value == "All genres"
-    assert at.slider(key="f_price").value == (0, 70)
-    assert len(at.multiselect(key="games").options) == N_GAMES
+    assert not at.main.multiselect and not at.main.selectbox and not at.main.slider
+    assert not at.main.button_group
+    controls = next(node for node in at.sidebar.get("flex_container") if node.key == "game_controls")
+    picker = controls.multiselect(key="games")
+    assert len(picker.options) == N_GAMES
+    assert picker.proto.max_selections == 8
+    assert any("1 / 8 selected" in node.proto.body for node in controls.get("html"))
+    filters = next(expander for expander in controls.expander if expander.label == "Game Filters")
+    assert not filters.proto.expanded
+    assert {slider.key for slider in filters.slider} == {"f_price", "f_year"}
+    assert {selectbox.key for selectbox in filters.selectbox} == {"f_genre", "f_mode"}
+    assert filters.selectbox(key="f_genre").value == "All genres"
+    assert filters.slider(key="f_price").value == (0, 70)
+    settings = next(node for node in at.sidebar.get("flex_container") if node.key == "chart_controls")
+    assert any("Display Settings" in node.proto.body for node in settings.get("html"))
+    assert settings.slider(key="days")
+    assert {group.key for group in settings.button_group} == {"units", "axis", "curve"}
     assert not at.button                                         # no "Clear all" until a filter is on
 
 
@@ -475,7 +514,7 @@ def test_filters_never_drop_picked_games():
     games = at.multiselect(key="games")
     assert games.value == [1245620]                              # still on the chart
     assert set(games.options) == {"Elden Ring", "Rocket League"} # picked + the one match
-    assert f"1 of {N_GAMES} match the filters" in " ".join(m.value for m in at.sidebar.markdown)
+    assert any(f"1 of {N_GAMES} match the filters" in item.proto.body for item in at.sidebar.get("html"))
 
 
 def test_genre_counts_follow_other_filters():
@@ -500,6 +539,7 @@ def test_clear_all_resets_every_filter_including_sliders():
     at = open_app()
     at.slider(key="f_price").set_value((0, 0)).run()             # free games only
     at.slider(key="f_year").set_value((2020, 2022)).run()
+    at.selectbox(key="f_genre").set_value("RPG").run()
     at.selectbox(key="f_mode").set_value("Single-player").run()
     assert_healthy(at)
     assert any("No games match" in i.value for i in at.info) or at.multiselect(key="games").value
@@ -507,5 +547,6 @@ def test_clear_all_resets_every_filter_including_sliders():
     assert_healthy(at)
     assert at.slider(key="f_price").value == (0, 70)
     assert at.slider(key="f_year").value[0] <= 2011
+    assert at.selectbox(key="f_genre").value == "All genres"
     assert at.selectbox(key="f_mode").value == "All game types"
     assert len(at.multiselect(key="games").options) == N_GAMES
