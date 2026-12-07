@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import date
 from functools import partial
+from hashlib import blake2s
 from html import escape
 from pathlib import Path
 import math
@@ -69,10 +70,43 @@ HEADING = "#ffffff"
 PANEL = "#16202d"        # Steam's content panels
 FONT = "Figtree, Arial, sans-serif"
 DISPLAY_FONT = "'Barlow Condensed', Figtree, sans-serif"
-# One color per game, in this fixed order. Validated for color-blind separation
-# and contrast on the navy background (dataviz palette checks); slot 1 is Steam blue.
+# Original palette for Data Story and the dashboard's most common games.
 PALETTE = ["#1a9fff", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#5ba32b", "#9887ef", "#eb6263"]
 MAX_GAMES = len(PALETTE)
+# Fixed dashboard colors by Steam AppID. Keep the original colors for the first
+# eight games and use nearby hues with different brightness for the wider catalog.
+GAME_COLORS = {
+    1245620: PALETTE[0],  # Elden Ring
+    1091500: PALETTE[1],  # Cyberpunk 2077
+    2358720: PALETTE[2],  # Black Myth: Wukong
+    377160: PALETTE[3],   # Fallout 4
+    72850: PALETTE[4],    # Skyrim
+    1086940: PALETTE[5],  # Baldur's Gate 3
+    1716740: PALETTE[6],  # Starfield
+    2623190: PALETTE[7],  # Oblivion Remastered
+    2767030: "#f28f82",   # Marvel Rivals
+    582160: "#72bce7",    # Assassin's Creed Origins
+    22380: "#c1a9fa",     # Fallout: New Vegas
+    252950: "#82d065",    # Rocket League
+    367520: "#f196ce",    # Hollow Knight
+    1151340: "#58bed1",   # Fallout 76
+    1172470: "#40d8bd",   # Apex Legends
+    1222140: "#f3ab64",   # Detroit: Become Human
+    427520: "#cfcd54",    # Factorio
+    990080: "#c5a3ec",    # Hogwarts Legacy
+    578080: "#dc9e48",    # PUBG: Battlegrounds
+    730: "#f1df8b",       # Counter-Strike 2
+    2807960: "#8a9df4",   # Battlefield 6
+    3241660: "#f3c77c",   # R.E.P.O.
+    1966720: "#ea6faf",   # Lethal Company
+    4704690: "#68c895",   # MECCHA CHAMELEON
+    739630: "#8caee8",    # Phasmophobia
+    3527290: "#e78b53",   # PEAK
+    1599340: "#e4c052",   # Lost Ark
+    2074920: "#b17ce8",   # The First Descendant
+    2139460: "#b4d872",   # Once Human
+    2429640: "#72abf0",   # Throne and Liberty
+}
 # Stage colors follow Steam's review colors: blue = positive (growth),
 # orange-red = negative (falloff), gold = mixed (settled).
 GROWTH_INK = "#66c0f4"
@@ -679,16 +713,12 @@ def tint(hex_color: str, alpha: float) -> str:
     return f"rgba({r},{g},{b},{alpha})"
 
 
-def assign_colors(selected: list[int], previous: dict[int, int], slots: int) -> dict[int, int]:
-    """Palette slot per selected game. A game keeps its slot while it stays
-    selected, so adding or removing a game never repaints the others; a new
-    game takes the lowest free slot."""
-    kept = {a: k for a, k in previous.items() if a in selected and k < slots}
-    free = [k for k in range(slots) if k not in kept.values()]
-    for appid in selected:
-        if appid not in kept and free:
-            kept[appid] = free.pop(0)
-    return kept
+def game_color(appid: int) -> str:
+    """Stable dashboard color, with a deterministic fallback for new AppIDs."""
+    if appid in GAME_COLORS:
+        return GAME_COLORS[appid]
+    digest = blake2s(str(appid).encode("ascii"), digest_size=4).digest()
+    return PALETTE[int.from_bytes(digest, "big") % len(PALETTE)]
 
 
 # Focus, with several games on one chart: clicking a game's line (or its stage
@@ -1058,6 +1088,14 @@ def headline_text(s: dict) -> tuple[str, str]:
     return "", INK
 
 
+def shared_players_range(data: pd.DataFrame, ids: list[int], days: int) -> list[float]:
+    """Include both curves through the visible right edge of the days axis."""
+    visible = data.loc[data["appid"].isin(ids) & data["day"].between(0, days),
+                       list(activity_columns(PLAYERS))]
+    peak = visible.max().max()
+    return [0, float(peak) * 1.05] if pd.notna(peak) and peak > 0 else [0, 1]
+
+
 def small_multiples(data: pd.DataFrame, ids: list[int], stages: dict, colors: dict,
                     names: dict, units: str, axis: str, days: int,
                     dashboard: bool = False, curve: str = AVERAGE) -> go.Figure:
@@ -1082,6 +1120,9 @@ def small_multiples(data: pd.DataFrame, ids: list[int], stages: dict, colors: di
         vertical_spacing = 92 / min_plot_height if nrows > 1 else 0
     fig = make_subplots(rows=nrows, cols=ncols, subplot_titles=titles,
                         vertical_spacing=vertical_spacing, horizontal_spacing=.07)
+    # Separate Charts on the dashboard uses the since-release axis. Data Story
+    # keeps the individual scales used in its narrative.
+    player_range = shared_players_range(data, ids, days) if dashboard and units == PLAYERS else None
     for i, appid in enumerate(ids):
         r, c = divmod(i, ncols)
         where = dict(row=r + 1, col=c + 1)
@@ -1098,6 +1139,10 @@ def small_multiples(data: pd.DataFrame, ids: list[int], stages: dict, colors: di
         if axis == SINCE_RELEASE and r == nrows - 1:
             fig.update_xaxes(title=SINCE_RELEASE, **where)
         if dashboard:
+            if player_range is not None:
+                fig.update_yaxes(range=player_range, **where)
+            if i:
+                fig.update_yaxes(matches="y", **where)
             title = PANEL_NAMES.get(appid, names[appid])
             compact_title = shorten(title, width=24, placeholder="…")
             lines = wrap(title, width=13, max_lines=2, placeholder="…")
@@ -1301,7 +1346,6 @@ with st.container(key="page_navigation"):
 data = load_data(DATA_PATH.stat().st_mtime_ns)
 names = data.drop_duplicates("appid").set_index("appid")["game"].to_dict()
 game_ids = list(names)
-colors = {}   # set once the games are picked (see assign_colors)
 stages = {appid: game_stages(data.loc[data["appid"].eq(appid)]) for appid in game_ids}
 FILTER_KEYS = ["f_price", "f_year", "f_genre", "f_mode"]
 state = st.session_state
@@ -1406,9 +1450,7 @@ with st.sidebar.container(key="game_controls"):
     st.html(f'<p class="op-side-count">{len(ids)} / {MAX_GAMES} selected · {count}</p>')
 
     chart_ids = [i for i in game_ids if i in ids]
-    slots = assign_colors(chart_ids, state.get("color_slots", {}), len(PALETTE))
-    state["color_slots"] = slots
-    colors = {appid: PALETTE[k] for appid, k in slots.items()}
+    colors = {appid: game_color(appid) for appid in chart_ids}
     if ids:
         # Accent the native chips without changing their sizing or remove controls.
         chip_styles = "".join(

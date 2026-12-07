@@ -67,6 +67,7 @@ def drag_comparison(at: AppTest, start: float | str, end: float | str) -> None:
 
 # AppIDs in processed/launch_daily.parquet, in build_launch_data.GAMES order.
 ALL_GAMES = [1245620, 1091500, 2358720, 377160, 72850]
+ELDEN, MARVEL, APEX = 1245620, 2767030, 1172470
 # How many games the app has (grows as games are added).
 N_GAMES = pd.read_parquet(Path(APP_FILE).parent / "processed" / "launch_daily.parquet",
                           columns=["appid"])["appid"].nunique()
@@ -96,6 +97,93 @@ def test_comparing_all_games_both_layouts():
             config = chart["config"]
             assert config["displayModeBar"] is False
             assert config["doubleClick"] == "reset"
+
+
+def line_colors(figure):
+    colors = {}
+    for trace in figure["data"]:
+        if trace.get("mode") == "lines":
+            name = trace["name"].removesuffix(" · daily peak")
+            color = trace["line"]["color"]
+            assert colors.setdefault(name, color) == color
+    return colors
+
+
+def test_dashboard_colors_stay_stable_across_selections_and_modes():
+    at = open_app()
+    elden = line_colors(chart_specs(at)[0])
+    assert elden == {"Elden Ring": "#1a9fff"}
+
+    at.multiselect(key="games").set_value([MARVEL, APEX]).run()
+    pair = line_colors(chart_specs(at)[0])
+    assert set(pair) == {"Marvel Rivals", "Apex Legends"}
+    assert len(set(pair.values())) == 2
+
+    at.multiselect(key="games").set_value([MARVEL, APEX, ELDEN]).run()
+    all_colors = pair | elden
+    trend, strip = chart_specs(at)
+    assert line_colors(trend) == all_colors
+    for bar in strip["data"]:
+        name = bar["hovertemplate"].split("</b>", 1)[0].removeprefix("<b>")
+        assert bar["marker"]["color"] == all_colors[name]
+    drag_comparison(at, 5, 12)
+    for name, color in all_colors.items():
+        assert f'--game-color:{color}"><th scope="row">{name}</th>' in comparison_table(at)
+
+    at.button_group(key="units").set_value("Players")
+    at.button_group(key="curve").set_value("Daily peak")
+    at.button_group(key="layout").set_value("Side by side").run()
+    assert line_colors(chart_specs(at)[0]) == all_colors
+
+    at.session_state["view"] = "Data Story"
+    at.run()
+    at.session_state["view"] = "Interactive"
+    at.run()
+    assert_healthy(at)
+    assert line_colors(chart_specs(at)[0]) == all_colors
+
+    at.multiselect(key="games").set_value([APEX]).run()
+    assert line_colors(chart_specs(at)[0]) == {"Apex Legends": pair["Apex Legends"]}
+    at.multiselect(key="games").set_value([APEX, MARVEL]).run()
+    at.button_group(key="layout").set_value("One chart").run()
+    assert line_colors(chart_specs(at)[0]) == pair
+    assert_healthy(at)
+
+
+def test_separate_charts_share_scale_within_the_visible_window():
+    at = open_app()
+    at.multiselect(key="games").set_value([MARVEL, APEX]).run()
+    at.button_group(key="units").set_value("Players")
+    at.button_group(key="layout").set_value("Side by side").run()
+
+    def assert_scale(top, count=2, suffix=""):
+        assert_healthy(at)
+        layout = chart_specs(at)[0]["layout"]
+        for index in range(1, count + 1):
+            yaxis = layout["yaxis" if index == 1 else f"yaxis{index}"]
+            assert yaxis["range"] == pytest.approx([0, top])
+            assert yaxis["ticksuffix"] == suffix
+            if index > 1:
+                assert yaxis["matches"] == "y"
+
+    full_top = 644_269 * 1.05
+    short_top = 480_990 * 1.05
+    assert_scale(full_top)
+    at.slider(key="days").set_value(14).run()
+    assert_scale(short_top)
+    at.button_group(key="curve").set_value("Daily peak").run()
+    assert_scale(short_top)
+    at.multiselect(key="games").set_value([MARVEL, APEX, ELDEN]).run()
+    assert_scale(953_426 * 1.05, count=3)
+    at.multiselect(key="games").set_value([MARVEL, APEX]).run()
+    assert_scale(short_top)
+
+    at.button_group(key="units").set_value("% of peak").run()
+    assert_scale(105, suffix="%")
+    at.button_group(key="layout").set_value("One chart").run()
+    assert "yaxis2" not in chart_specs(at)[0]["layout"]
+    at.button_group(key="layout").set_value("Side by side").run()
+    assert_scale(105, suffix="%")
 
 
 def test_long_game_name_stays_compact_in_comparisons():

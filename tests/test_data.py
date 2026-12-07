@@ -328,17 +328,29 @@ def test_option_counts_use_the_other_filters(app, info):
 
 # ------------------------------ app: colors ------------------------------
 
-def test_assign_colors_keeps_slots_when_games_change(app):
-    slots = app.assign_colors([10, 20, 30], {}, slots=8)
-    assert slots == {10: 0, 20: 1, 30: 2}
-    slots = app.assign_colors([10, 30], slots, slots=8)          # 20 removed: others keep theirs
-    assert slots == {10: 0, 30: 2}
-    slots = app.assign_colors([10, 30, 40], slots, slots=8)      # 40 takes the free slot 1
-    assert slots == {10: 0, 30: 2, 40: 1}
+def test_dashboard_game_colors_cover_current_catalog(app):
+    ids = pd.read_parquet(app.DATA_PATH, columns=["appid"])["appid"].unique()
+    assert set(ids) <= app.GAME_COLORS.keys()
+    assert len({app.game_color(appid) for appid in ids}) == len(ids)
+    assert app.game_color(1245620) == app.PALETTE[0]
+    assert app.game_color(10) in app.PALETTE
+    assert app.game_color(10) == app.game_color(np.int32(10))
 
 
 def test_tint(app):
     assert app.tint("#1a9fff", .13) == "rgba(26,159,255,0.13)"
+
+
+def test_shared_players_range_includes_both_curves_at_the_window_edge(app):
+    data = pd.DataFrame({
+        "appid": [11, 11, 11, 22, 33],
+        "day": [0, 14, 15, 10, 0],
+        "players": [np.nan, 100, 900, 140, 2_000],
+        "smooth": [np.nan, 160, 200, 100, 1_000],
+    })
+    assert app.shared_players_range(data, [11, 22], 14) == [0, 168]
+    assert app.shared_players_range(data, [11, 22], 15) == [0, 945]
+    assert app.shared_players_range(data, [11, 22], 0) == [0, 1]
 
 
 @pytest.fixture
