@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player falloff</title>
+<meta name="claude:search" content="Interactive data page on how fast players leave Steam games after their best month, built from 13 years of monthly player counts for about 7,000 games. Search a game, filter by size, genre and year, and compare its curve with every other game. Pale pink newspaper-style charts: a cloud of decay curves, a calendar chart, a scatter plot, comebacks and a sortable table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band top">
+  <h1>The typical Steam game loses more than half its players within a month of its peak</h1>
+  <p class="lede">Every game below is lined up on its best month. The denser the cloud, the more games are there. Search for one to see how it held up.</p>
+</header>
+
+<div class="band bar" id="bar">
+  <div class="find">
+    <label for="find">Add a game</label>
+    <input id="find" type="search" placeholder="Search 7,000 games" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
+    <ul id="hits" role="listbox" aria-label="Matching games" hidden></ul>
+  </div>
+  <div><label for="size">Players at best</label>
+    <select id="size">
+      <option value="100">100 or more</option><option value="1000">1,000 or more</option>
+      <option value="10000">10,000 or more</option><option value="100000">100,000 or more</option>
+    </select></div>
+  <div><label for="genre">Genre</label><select id="genre"><option value="">All games</option></select></div>
+  <div><label for="from">Peaked from</label><select id="from"></select></div>
+  <div><label for="to">to</label><select id="to"></select></div>
+  <button id="reset" type="button" hidden>Reset filters</button>
+</div>
+
+<main>
+<p class="band" id="loading" role="status">Loading player counts…</p>
+<div id="page" hidden>
+<section class="band hero">
+  <div class="plot">
+    <div id="picks" class="picks" aria-label="Games on the charts"></div>
+    <div id="cloud" class="chart tall"></div>
+  </div>
+  <dl id="figures"></dl>
+</section>
+
+<section class="band">
+  <div class="head">
+    <h2>The same games on the calendar</h2>
+    <div class="switch" role="group" aria-label="Vertical scale">
+      <button type="button" data-scale="share" aria-pressed="true">% of best month</button>
+      <button type="button" data-scale="players" aria-pressed="false">Players</button>
+    </div>
+  </div>
+  <p>Average players online at once, month by month.</p>
+  <div id="timeline" class="chart"></div>
+</section>
+
+<section class="band field">
+  <h2>Being big doesn't help a game hold on</h2>
+  <p id="sizenote"></p>
+  <div id="sizes" class="chart tall"></div>
+</section>
+
+<section class="band">
+  <h2>Some games climb all the way back</h2>
+  <p>These lost at least two thirds of their players, then beat their old high. Ranked by how deep the dip was. Pick one to put it on the charts above.</p>
+  <div id="comebacks" class="cards"></div>
+  <p id="nocomebacks" hidden>No game in this selection has done that. Try a wider filter.</p>
+</section>
+
+<section class="band">
+  <h2>Every game in the selection</h2>
+  <div class="scroll"><table>
+    <thead><tr id="heads"></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <nav class="pager" aria-label="Table pages">
+    <button type="button" id="prev">Previous</button><span id="pageno" role="status"></span><button type="button" id="next">Next</button>
+  </nav>
+</section>
+
+<section class="band field method">
+  <h2>How to read this</h2>
+  <div class="cols">
+    <div><h3>What is counted</h3><p>Average concurrent players: how many people had a game open at the same moment, averaged over a month. It is not the number of different players, and it is not retention. Only Steam is counted.</p></div>
+    <div><h3>Why line up on the best month</h3><p>Release dates are unreliable here, and many games take off long after launch. Starting from the maximum does mean every curve can only go down, so read the cloud as how steep the fall is, not whether there is one.</p></div>
+    <div><h3>Which games are in the cloud</h3><p id="counts"></p></div>
+    <div><h3>What is missing</h3><p>The main data set is a sample that is thin on games released after 2018, so hits such as Elden Ring are absent. Most series end in September 2025. Genres are known for about a quarter of the games, mostly better-known ones, which hold on better than the rest.</p></div>
+  </div>
+  <p class="sources">Data: <a href="https://www.kaggle.com/datasets/lunthu/steam-monthly-average-players">Steam Monthly Average Players</a> (Kaggle, from SteamCharts); <a href="https://doi.org/10.17632/ycy3sy3vj2.1">Steam Games Dataset</a> by Wannigamage, Barlow, Lakshika and Kasmarik (Mendeley Data, CC BY 4.0); <a href="https://steamcharts.com">SteamCharts</a>. Not affiliated with Valve.</p>
+</section>
+</div>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<span id="probe" hidden></span>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

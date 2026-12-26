@@ -44,6 +44,24 @@ streamlit run app.py      # opens http://localhost:8501
 pytest                    # runs the tests (a few seconds)
 ```
 
+## The web version (`web/`)
+
+A second front end, without Streamlit: plain HTML, CSS and JavaScript, no framework, no build step and no server code. It asks the same question of about 7,000 games instead of 33, using monthly average players from 2012 on. Each game is lined up on its best month, so the page can compare every curve at once.
+
+```bash
+cd web
+python -m http.server 8000      # opens at http://localhost:8000
+```
+
+| File | What it does |
+| --- | --- |
+| `build_web_data.py` | Combines the monthly files into `web/data/games.json`. Run it after changing the data. |
+| `web/js/stats.js` | The calculations: share left after the best month, filters, comebacks. No page code, so it can be tested alone. |
+| `web/js/charts.js` | The charts, drawn with canvas and SVG. |
+| `web/js/app.js` | The page: search, filters, picked games, table. |
+
+Run its tests with `node --test "web/tests/*.test.js"`. Two of them check that the findings written on the page still hold for the data. Any static host can serve the `web/` folder. The page's *How to read this* section lists what the data covers and what is missing.
+
 ## Multiplayer Longevity dataset
 
 Story 2 reads `processed/multiplayer_monthly.parquet` on a clean checkout. The file is
@@ -179,7 +197,7 @@ tests/                         smoke tests (app loads) and unit tests (calculati
 .streamlit/config.toml         theme
 ```
 
-`processed/steam_*.parquet` and `prepare_for_cloud.py` belong to the earlier monthly version of the app and are no longer used.
+`processed/steam_monthly.parquet` and `processed/steam_games.parquet` feed the web version (`build_web_data.py`). `processed/steam_daily.parquet` and `prepare_for_cloud.py` belong to the earlier monthly version of the app and are no longer used.
 
 ## Contributing
 
