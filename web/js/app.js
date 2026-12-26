@@ -1,10 +1,10 @@
 // Page state and controls. Data and maths: stats.js. Drawing: charts.js.
-import {drawCloud, drawSizes, drawTimeline, esc, spark} from "./charts.js";
+import {drawFalloff, drawSizes, drawTimeline, esc, spark} from "./charts.js";
 import {cohort, comeback, compact, monthLabel, percent, prepare, shareAfter, summary} from "./stats.js";
 
 const $ = id => document.getElementById(id);
-const SLOTS = 4, PAGE = 20, FILTERS = {size: 100, genre: "", from: 2012, to: 2026};
-const COMEBACK = {high: 1000, low: 100, times: 3, show: 12};
+const SLOTS = 4, PAGE = 10, FILTERS = {size: 100, genre: "", from: 2012, to: 2026};
+const COMEBACK = {high: 1000, low: 100, times: 3, show: 6};
 
 const state = {...FILTERS, picks: [], scale: "share", sort: "top", down: true, page: 0};
 let games = [], byId = new Map(), shown = [];
@@ -41,19 +41,13 @@ function toggle(id) {
 function renderPicks() {
   $("picks").innerHTML = state.picks.map(({game, slot}) =>
     `<button type="button" data-id="${game.id}" aria-label="Remove ${esc(game.n)}"><i style="background:var(--p${slot})"></i>${esc(game.n)} <span aria-hidden="true">×</span></button>`).join("")
-    || "<p>Search above, or click the cloud, to add up to four games.</p>";
+    || "<p>Add up to four games.</p>";
 }
 
 // ------------------------------- sections -------------------------------
 
-function renderFigures() {
-  const s = summary(shown);
-  const rows = [
-    [percent(s.after1), "of players left one month after the best month, for the typical game"],
-    [percent(s.after12), "left after a year"],
-    [percent(s.kept12), "of games still have at least half their players after a year"],
-  ];
-  $("figures").innerHTML = rows.map(([v, t]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("");
+function renderCounts() {
+  $("matching").textContent = `Filter ${shown.length.toLocaleString("en")} games`;
   $("counts").textContent = `${shown.length.toLocaleString("en")} of ${games.length.toLocaleString("en")} games match the filters. ` +
     "Games whose early months are missing are left out, because their real best month may be one we can't see. They can still be searched and compared.";
 }
@@ -63,8 +57,7 @@ function renderSizeNote() {
     .map(([name, lo, hi]) => ({name, ...summary(shown.filter(g => g.top >= lo && g.top < hi))}))
     .filter(g => g.observed12 >= 8);
   $("sizenote").textContent = groups.length
-    ? "Typical share of players left after a year, by average players in the best month: " +
-      groups.map(g => `${percent(g.after12)} for ${g.name}`).join(", ") + "."
+    ? "The white line is the typical share left after a year: " + groups.map(g => `${percent(g.after12)} for ${g.name} players`).join(", ") + "."
     : "Too few games in this selection to compare sizes.";
 }
 
@@ -107,7 +100,7 @@ function renderTable() {
 }
 
 function renderCharts() {
-  drawCloud($("cloud"), shown, state.picks, toggle);
+  drawFalloff($("falloff"), shown, state.picks);
   drawTimeline($("timeline"), state.picks, state.scale);
   drawSizes($("sizes"), shown, state.picks, toggle);
 }
@@ -121,7 +114,7 @@ function applyFilters() {
   shown = cohort(games, state);
   state.page = 0;
   $("reset").hidden = Object.keys(FILTERS).every(k => state[k] === FILTERS[k]);
-  renderFigures();
+  renderCounts();
   renderSizeNote();
   renderComebacks();
   renderTable();
@@ -204,7 +197,7 @@ function bind() {
       if (!b) return;
       choose(Number(b.dataset.id));
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      $("picks").scrollIntoView({behavior: still ? "auto" : "smooth", block: "start"});
+      $("bar").scrollIntoView({behavior: still ? "auto" : "smooth", block: "start"});
     });
   }
   document.querySelector(".switch").addEventListener("click", event => {
@@ -225,10 +218,19 @@ function bind() {
   $("prev").addEventListener("click", () => { state.page--; renderTable(); });
   $("next").addEventListener("click", () => { state.page++; renderTable(); });
 
+  document.addEventListener("pointerdown", event => {
+    if (!$("filters").contains(event.target)) $("filters").open = false;
+  });
+  $("filters").addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    $("filters").open = false;
+    $("filters").querySelector("summary").focus();
+  });
+
   let queued = 0;
   const redraw = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(renderCharts); };
   const boxes = new ResizeObserver(redraw);
-  for (const id of ["cloud", "timeline", "sizes"]) boxes.observe($(id));
+  for (const id of ["falloff", "timeline", "sizes"]) boxes.observe($(id));
 }
 
 function fillFilters() {
@@ -241,7 +243,7 @@ function fillFilters() {
   $("to").value = FILTERS.to;
 }
 
-const FIRST = [275850, 578080, 252490];        // No Man's Sky, PUBG, Rust
+const FIRST = [252490, 578080];        // Rust, PUBG
 
 try {
   games = (await load()).map(g => ({...g, key: plain(g.n)}));
