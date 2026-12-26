@@ -7,8 +7,9 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)}
 
 const tip = document.getElementById("tip"), probe = document.getElementById("probe");
 
-// Canvas can't read CSS variables, so resolve one to its current colour.
-function colour(name) {
+// Canvas can't read CSS variables, so resolve one to the colour it has inside `box`.
+function colour(box, name) {
+  box.append(probe);
   probe.style.color = `var(${name})`;
   return getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number);
 }
@@ -105,12 +106,13 @@ export function drawCloud(box, games, picks, onPick) {
       }
     }
   }
-  const image = ctx.createImageData(cw, ch), [r, g, b] = colour("--mist");
+  const image = ctx.createImageData(cw, ch), cold = colour(box, "--mist"), hot = colour(box, "--glow");
   // Full strength is reserved for the busiest 2% of pixels, so the crowded bottom keeps its shape.
   const inked = count.filter(c => c > 0).sort(), full = inked[Math.floor(inked.length * .98)] || 1;
   for (let i = 0; i < count.length; i++) {
     if (!count[i]) continue;
-    image.data.set([r, g, b, 240 * Math.min(1, count[i] / full) ** .7], i * 4);
+    const heat = Math.min(1, count[i] / full) ** .7;      // more curves: lighter and more solid
+    image.data.set([...cold.map((c, j) => c + (hot[j] - c) * heat ** 1.5), 245 * heat], i * 4);
   }
   ctx.putImageData(image, x0, y0);
 
@@ -138,6 +140,7 @@ export function drawCloud(box, games, picks, onPick) {
     [0, 6, 12, 18, 24, 30, 36].map(k => `<text x="${x(k)}" y="${h - 24}" text-anchor="middle">${k === 0 ? "Best" : k}</text>`).join("") +
     `<text x="${x(MONTHS / 2)}" y="${h - 5}" text-anchor="middle">Months after the best one</text>` +
     (last ? `<path d="${band(2)}" fill="none" stroke="var(--ink)" stroke-width="1"/>` +
+      `<path d="${band(1)}" fill="none" stroke="var(--bg)" stroke-width="8" stroke-linejoin="round" opacity=".75"/>` +
       `<path d="${band(1)}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>` : "") +
     drawn.join("") + early.join("") +
     (mid[9].ok ? `<text class="name halo" x="${x(9)}" y="${y(mid[9].q[2]) - 10}">The top tenth of games</text>` : "") +
@@ -249,7 +252,7 @@ export function drawSizes(box, games, picks, onPick) {
   const y = s => m.t + (h - m.t - m.b) * (1 - s);
   const {ctx, dpr} = canvas(box, w, h);
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = `rgba(${colour("--mist")},.42)`;
+  ctx.fillStyle = `rgba(${colour(box, "--mist")},.4)`;
   for (const d of dots) {
     d.x = x(d.game.top); d.y = y(d.s);
     ctx.beginPath(); ctx.arc(d.x, d.y, 3, 0, 7); ctx.fill();
@@ -273,7 +276,7 @@ export function drawSizes(box, games, picks, onPick) {
       `<text class="name halo" x="${steps[0][0]}" y="${steps[0][1] - 12}">Typical share left after a year</text>` : "") +
     marked.map(d => {
       const {slot} = picks.find(p => p.game === d.game), left = d.x > w - 190;
-      return `<circle cx="${d.x}" cy="${d.y}" r="7" fill="var(--p${slot})" stroke="var(--field)" stroke-width="2"/>` +
+      return `<circle cx="${d.x}" cy="${d.y}" r="7" fill="var(--p${slot})" stroke="var(--bg)" stroke-width="2"/>` +
         `<text class="name halo" x="${d.x + (left ? -12 : 12)}" y="${d.y + 4}" text-anchor="${left ? "end" : "start"}">${esc(clip(d.game.n, 24))}</text>`;
     }).join("");
   const nearest = event => {

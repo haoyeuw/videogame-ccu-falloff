@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Player falloff</title>
-<meta name="claude:search" content="Interactive data page on how fast players leave Steam games after their best month, built from 13 years of monthly player counts for about 7,000 games. Search a game, filter by size, genre and year, and compare its curve with every other game. Pale pink newspaper-style charts: a cloud of decay curves, a calendar chart, a scatter plot, comebacks and a sortable table.">
+<meta name="claude:search" content="Interactive data page on how fast players leave Steam games after their best month, built from 13 years of monthly player counts for about 7,000 games. Search a game, filter by size, genre and year, and compare its curve with every other game. Light blue on deep navy: a cloud of decay curves, a calendar chart, a scatter plot, comebacks and a sortable table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="band top">
-  <h1>The typical Steam game loses more than half its players within a month of its peak</h1>
-  <p class="lede">Every game below is lined up on its best month. The denser the cloud, the more games are there. Search for one to see how it held up.</p>
+  <div><h1>The typical Steam game loses more than half its players within a month of its peak</h1>
+  <p class="lede">Every game below is lined up on its best month. The denser the cloud, the more games are there. Search for one to see how it held up.</p></div>
+  <dl id="figures"></dl>
 </header>
 
 <div class="band bar" id="bar">
@@ -37,11 +38,8 @@
 <p class="band" id="loading" role="status">Loading player counts…</p>
 <div id="page" hidden>
 <section class="band hero">
-  <div class="plot">
-    <div id="picks" class="picks" aria-label="Games on the charts"></div>
-    <div id="cloud" class="chart tall"></div>
-  </div>
-  <dl id="figures"></dl>
+  <div id="picks" class="picks" aria-label="Games on the charts"></div>
+  <div id="cloud" class="chart tall"></div>
 </section>
 
 <section class="band">
@@ -80,7 +78,7 @@
   </nav>
 </section>
 
-<section class="band field method">
+<section class="band method">
   <h2>How to read this</h2>
   <div class="cols">
     <div><h3>What is counted</h3><p>Average concurrent players: how many people had a game open at the same moment, averaged over a month. It is not the number of different players, and it is not retention. Only Steam is counted.</p></div>

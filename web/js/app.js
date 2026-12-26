@@ -229,9 +229,6 @@ function bind() {
   const redraw = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(renderCharts); };
   const boxes = new ResizeObserver(redraw);
   for (const id of ["cloud", "timeline", "sizes"]) boxes.observe($(id));
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
-  const theme = new MutationObserver(redraw);
-  theme.observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 }
 
 function fillFilters() {
