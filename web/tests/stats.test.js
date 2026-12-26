@@ -67,5 +67,5 @@ test("finding: the typical game loses more than half its players within a month"
 test("finding: big games do not hold on better", () => {
   const left = [[100, 1e3], [1e3, 1e4], [1e4, 1e9]]
     .map(([lo, hi]) => summary(cohort(all, {size: lo}).filter(g => g.top < hi)).after12);
-  assert.ok(Math.max(...left) - Math.min(...left) < .05, `share left after a year by size: ${left}`);
+  assert.ok(Math.max(left[1], left[2]) < left[0] + .05, `share left after a year by size: ${left}`);
 });

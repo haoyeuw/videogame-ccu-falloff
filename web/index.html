@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Player falloff</title>
-<meta name="claude:search" content="Interactive data page on how fast players leave Steam games after their best month, built from 13 years of monthly player counts for about 7,000 games. Search a game, filter by size, genre and year, and compare its curve with every other game. Deep navy with one bold white curve: a falloff chart, a calendar chart, a scatter plot, comebacks and a sortable table.">
+<meta name="claude:search" content="Interactive data page on how fast players leave Steam games after their best month, built from 13 years of monthly player counts for about 7,500 games. Search a game, filter by size, genre and year, and compare its curve with every other game. Deep navy with one bold white curve: a falloff chart, a calendar chart, a scatter plot, comebacks and a sortable table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&display=swap">
@@ -90,9 +90,9 @@
     <div><h3>What is counted</h3><p>Average concurrent players: how many people had a game open at the same moment, averaged over a month. It is not the number of different players, and it is not retention. Only Steam is counted.</p></div>
     <div><h3>Why line up on the best month</h3><p>Release dates are unreliable here, and many games take off long after launch. Starting from the maximum does mean every curve can only go down, so look at how steep the fall is, not whether there is one.</p></div>
     <div><h3>Which games are counted</h3><p id="counts"></p></div>
-    <div><h3>What is missing</h3><p>The main data set is a sample that is thin on games released after 2018, so hits such as Elden Ring are absent. Most series end in September 2025. Genres are known for about a quarter of the games, mostly better-known ones, which hold on better than the rest.</p></div>
+    <div><h3>What is missing</h3><p>The main data set is a sample that is thin on games released after 2018. About 460 widely owned or much played games were added to fill that gap, so recent hits are covered better than recent small games. Most series end in September 2025, the added ones in November 2026. Games that never averaged 100 players often have no genre.</p></div>
   </div>
-  <p class="sources">Data: <a href="https://www.kaggle.com/datasets/lunthu/steam-monthly-average-players">Steam Monthly Average Players</a> (Kaggle, from SteamCharts); <a href="https://doi.org/10.17632/ycy3sy3vj2.1">Steam Games Dataset</a> by Wannigamage, Barlow, Lakshika and Kasmarik (Mendeley Data, CC BY 4.0); <a href="https://steamcharts.com">SteamCharts</a>. Not affiliated with Valve.</p>
+  <p class="sources">Data: <a href="https://www.kaggle.com/datasets/lunthu/steam-monthly-average-players">Steam Monthly Average Players</a> (Kaggle, from SteamCharts); <a href="https://doi.org/10.17632/ycy3sy3vj2.1">Steam Games Dataset</a> by Wannigamage, Barlow, Lakshika and Kasmarik (Mendeley Data, CC BY 4.0); <a href="https://steamcharts.com">SteamCharts</a>; genres partly from <a href="https://steamspy.com">SteamSpy</a>. Not affiliated with Valve.</p>
 </section>
 </div>
 </main>

@@ -1,18 +1,18 @@
 """Fetch what the older data files lack, for the site in web/:
 
   processed/steamcharts_recent.parquet  monthly average and peak players (SteamCharts) for
-                                        widely owned games that steam_monthly.parquet misses
+                                        games that steam_monthly.parquet misses and that have
+                                        500,000 owners or are among Steam's 100 most played now
   processed/steam_genres.parquet        genres (SteamSpy) for those games, and for games in the
                                         older files that have no genre and reached 100 players
 
 Pages are requested slowly, one at a time per site, and kept in data/raw/web/ (git-ignored),
 so a second run continues where the first one stopped. Then run build_web_data.py.
 
-Run: python fetch_web_data.py [--pages 2]     # SteamSpy lists 1,000 games per page
+Run: python fetch_web_data.py
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import threading
@@ -27,6 +27,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "data" / "raw" / "web"
 CHARTS_OUT = ROOT / "processed" / "steamcharts_recent.parquet"
+PAGES = 2          # of SteamSpy's list, 1,000 games each; the second already reaches games few people own
+OWNERS = 500_000
+MOST_PLAYED = "https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/"
 GENRES_OUT = ROOT / "processed" / "steam_genres.parquet"
 ROW = re.compile(r'month-cell left">\s*([A-Z][a-z]+ \d{4})\s*</td>\s*'
                  r'<td class="right num-f">([\d.]+)</td>.*?<td class="right num">(\d+)</td>', re.S)
@@ -48,6 +51,8 @@ def get(url: str, name: str, pause: float) -> str | None:
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 text = ""
+                break
+            if error.code == 500 and attempt:      # some little-played games always fail like this
                 break
         except (urllib.error.URLError, TimeoutError):
             pass
@@ -93,13 +98,18 @@ def fetch_genres(appids: list[int]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--pages", type=int, default=2, help="SteamSpy pages of 1,000 games, most owned first")
-    pages = parser.parse_args().pages
     owned = {}
-    for page in range(pages):              # SteamSpy allows one of these a minute
+    for page in range(PAGES):              # SteamSpy allows one of these a minute
         text = get(f"https://steamspy.com/api.php?request=all&page={page}", f"all_{page}.json", 61 if page else 1)
-        owned.update({int(v["appid"]): unescape(v["name"]) for v in json.loads(text).values()})
+        owned.update({int(v["appid"]): unescape(v["name"]) for v in json.loads(text).values()
+                      if int(v["owners"].split(" ")[0].replace(",", "")) >= OWNERS})
+    for rank in json.loads(get(MOST_PLAYED, "most_played.json", 1))["response"]["ranks"]:
+        appid = rank["appid"]
+        if appid not in owned:
+            details = json.loads(get(f"https://steamspy.com/api.php?request=appdetails&appid={appid}",
+                                     f"spy_{appid}.json", 1.1) or "{}")
+            if details.get("name"):
+                owned[appid] = unescape(details["name"])
     months = pd.read_parquet(ROOT / "processed/steam_monthly.parquet", columns=["appid", "avg_ccu"])
     games = pd.read_parquet(ROOT / "processed/steam_games.parquet", columns=["appid", "genres"])
     have = set(months["appid"].astype(int))

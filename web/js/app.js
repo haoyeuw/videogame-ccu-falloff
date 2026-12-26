@@ -243,7 +243,7 @@ function fillFilters() {
   $("to").value = FILTERS.to;
 }
 
-const FIRST = [252490, 578080];        // Rust, PUBG
+const FIRST = [252490, 1245620];       // Rust, Elden Ring
 
 try {
   games = (await load()).map(g => ({...g, key: plain(g.n)}));

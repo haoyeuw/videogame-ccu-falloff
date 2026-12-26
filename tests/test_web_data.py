@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import build_web_data as build
+import fetch_web_data
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,3 +50,14 @@ def test_histories_that_start_late_are_marked(games):
 
 def test_file_is_up_to_date(games):
     assert {g["id"]: g for g in build.build()} == games
+
+
+def test_steamcharts_page_is_read_without_the_unfinished_month():
+    row = ('<tr><td class="month-cell left{}">\n{}\n</td>\n<td class="right num-f{}">{}</td>\n'
+           '<td class="right num-p gainorloss">-5.0</td><td class="right gainorloss">-1%</td>\n'
+           '<td class="right num{}">{}</td></tr>')
+    page = "".join([row.format(" italic", "Last 30 Days", " italic", "9.5", " italic", 20),
+                    row.format("", "November 2026", "", "10.25", "", 30),
+                    row.format("", "October 2026", "", "12.00", "", 40)])
+    months = fetch_web_data.parse_months(page)
+    assert months.values.tolist() == [["2026-10", 12.0, 40], ["2026-11", 10.25, 30]]
