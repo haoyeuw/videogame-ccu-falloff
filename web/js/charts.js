@@ -126,7 +126,7 @@ export function drawFalloff(box, games, picks) {
       `<text x="${m.l - 8}" y="${y(s) + 4}" text-anchor="end">${s * 100}%</text>`).join("") +
     [0, 6, 12, 18, 24, 30, 36].map(k => `<text x="${x(k)}" y="${h - 24}" text-anchor="middle">${k === 0 ? "Best" : k}</text>`).join("") +
     `<text x="${x(MONTHS / 2)}" y="${h - 5}" text-anchor="middle">Months after the best one</text>` +
-    note(14, 4, "8 in 10 games are in here") + note(14, 3, "Half of games are in here") +
+    note(18, 4, "8 in 10 games are in here") + note(18, 3, "Half of games are in here") +
     drawn.join("") + early.join("") +
     `<path d="${typical}" fill="none" stroke="var(--bg)" stroke-width="10" stroke-linejoin="round" opacity=".6"/>` +
     `<path d="${typical}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>` +
