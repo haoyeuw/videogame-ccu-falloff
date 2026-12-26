@@ -3,6 +3,8 @@
 Input, all already in the repository:
   processed/steam_monthly.parquet        ~7,000 games: monthly average and peak players
   processed/steam_games.parquet          names and genres (genres for about a quarter)
+  processed/steamcharts_recent.parquet   widely owned games the first file misses (fetch_web_data.py)
+  processed/steam_genres.parquet         more genres (fetch_web_data.py)
   processed/multiplayer_monthly.parquet  newer SteamCharts months for five games
   data/steamcharts_monthly.csv           newer SteamCharts months for five games
   data/game_info.csv                     team-checked genres
@@ -47,6 +49,12 @@ def short(value: float) -> float | int | None:
     return int(float(f"{value:.3g}"))
 
 
+def fetched(name: str, columns: list[str]) -> pd.DataFrame:
+    """A file written by fetch_web_data.py; empty if that hasn't been run."""
+    path = ROOT / "processed" / name
+    return pd.read_parquet(path, columns=columns) if path.is_file() else pd.DataFrame(columns=columns)
+
+
 def load_months() -> pd.DataFrame:
     """One row per game and month. The team's SteamCharts files win where they overlap:
     they hold the same numbers, but run later."""
@@ -54,12 +62,14 @@ def load_months() -> pd.DataFrame:
     base = pd.read_parquet(ROOT / "processed/steam_monthly.parquet", columns=[*cols, "source"])
     base["mendeley"] = base["source"].str.startswith("Mendeley")
     team = [
+        fetched("steamcharts_recent.parquet", cols),
         pd.read_parquet(ROOT / "processed/multiplayer_monthly.parquet", columns=cols),
         pd.read_csv(ROOT / "data/steamcharts_monthly.csv")
           .rename(columns={"month": "year_month", "avg_players": "avg_ccu"})[cols],
     ]
-    newer = pd.concat(team).assign(mendeley=False)
-    # A game's team series is complete, so it replaces the older one rather than mixing sources.
+    # The later file wins where two cover the same month.
+    newer = pd.concat(team).drop_duplicates(["appid", "year_month"], keep="last").assign(mendeley=False)
+    # These series are complete, so they replace a game's older one rather than mixing sources.
     base = base[~base["appid"].isin(newer["appid"])]
     months = pd.concat([base, newer])[[*cols, "mendeley"]].copy()
     months["appid"] = months["appid"].astype(int)
@@ -71,7 +81,10 @@ def load_months() -> pd.DataFrame:
 def load_genres(games: pd.DataFrame) -> dict[int, list[str]]:
     info = pd.read_csv(ROOT / "data/game_info.csv")
     own = info["genres_override"].fillna(info["genres"])
-    raw = {**dict(zip(games["appid"], games["genres"])), **dict(zip(info["appid"], own))}
+    more = fetched("steam_genres.parquet", ["appid", "genres"])
+    known = games.dropna(subset=["genres"])
+    raw = {**dict(zip(more["appid"], more["genres"])), **dict(zip(known["appid"], known["genres"])),
+           **dict(zip(info["appid"], own))}
     out = {}
     for appid, text in raw.items():
         if isinstance(text, str):
@@ -83,7 +96,8 @@ def load_genres(games: pd.DataFrame) -> dict[int, list[str]]:
 def build() -> list[dict]:
     months = load_months()
     games = pd.read_parquet(ROOT / "processed/steam_games.parquet")
-    names = {**dict(zip(games["appid"], games["game_name"])), **NAMES}
+    recent = fetched("steamcharts_recent.parquet", ["appid", "game"])
+    names = {**dict(zip(recent["appid"], recent["game"])), **dict(zip(games["appid"], games["game_name"])), **NAMES}
     genres = load_genres(games)
     rows = []
     for appid, x in months.groupby("appid"):
